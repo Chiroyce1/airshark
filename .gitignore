@@ -7,3 +7,4 @@ lock_channel
 *.pipe
 *.egg-info
 dist/
+.DS_Store

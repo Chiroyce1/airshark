@@ -1,6 +1,6 @@
 # AirShark
 
-![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue) ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey) ![License](https://img.shields.io/badge/license-MIT-green)
+![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue) ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey) ![License](https://img.shields.io/badge/license-MIT-green) ![pypi](https://img.shields.io/pypi/v/airshark)
 
 Terminal Wi-Fi monitor for macOS. Puts the interface into monitor mode, hops channels, with support for WPA/WPA2 decryption.
 
@@ -13,7 +13,7 @@ Terminal Wi-Fi monitor for macOS. Puts the interface into monitor mode, hops cha
 > [!NOTE]
 > Currently in early development. Only been tested on Apple Silicon (M1) with Wi-Fi 5.
 
-- **Capture:** `dumpcap` while the interface is in monitor mode and captures raw frames, which are piped into `tshark` (`-T ek`) to generate JSON, which is fed into a background thread for the TUI to read off of.
+- **Capture:** `dumpcap` the interface is in monitor mode and captures raw frames, which are piped into `tshark` (`-T ek`) to generate JSON, that is then fed into a background thread for the TUI to read off of.
 - **Channel hopping:** Implemented using CoreWLAN via PyObjC. The interface is disassociated once at startup to allow raw packet capture.
 - **UI:** [Textual](https://github.com/Textualize/textual).
 
@@ -33,7 +33,7 @@ pip install airshark
 Or clone from source and install in editable mode:
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/Chiroyce1/airshark
 cd airshark
 pip install -e .
 ```
@@ -66,10 +66,20 @@ Keybindings while running:
 
 | Key       | Action                                 |
 | --------- | -------------------------------------- |
-| `h`       | Toggle channel hopping on / off        |
+| `h`       | Toggle channel hopping off             |
 | `,` / `.` | Previous / Next channel (when hopping) |
 | `=` / `-` | Increase / decrease channel dwell time |
 | `q`       | Quit                                   |
+
+### Troubleshooting
+
+**If SSIDs show as `<Hidden>` on macOS:** Apple's privacy protections (TCC) classify Wi-Fi SSIDs as location data. If you install via `pip`, macOS may block the pip wrapper from reading SSIDs by redacting them.
+
+1. Go to **System Settings > Privacy & Security > Location Services** and ensure your terminal (e.g., Ghostty, iTerm2, Terminal.app) is toggled **ON**.
+2. If it still fails, run the module directly via Python so it inherits the correct permissions:
+   ```bash
+   python3 -m airshark
+   ```
 
 ## Known Limitations
 
