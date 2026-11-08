@@ -12,7 +12,6 @@ if sys.platform != "darwin":
 
 import argparse
 import os
-import time
 
 from dotenv import load_dotenv
 
@@ -21,9 +20,8 @@ from .channel import (
     BAND_5G,
     BAND_6G,
     ChannelHopper,
-    lock_channel_verbose,
-    query_hardware_channels,
     get_active_interface,
+    query_hardware_channels,
 )
 from .tui import AirSharkApp
 
@@ -54,7 +52,7 @@ def main() -> None:
         ),
         formatter_class=argparse.RawTextHelpFormatter,
         epilog=(
-            "Note: CoreWLAN can only hop within a single band.\n"
+            "Note: macOS ignores cross-band hops in monitor mode, so hopping stays in one band.\n"
             f"This adapter: {', '.join(supported_bands) or 'unknown'}\n"
             "\n"
             "Examples:\n"
@@ -62,6 +60,7 @@ def main() -> None:
             "  airshark --band 2.4\n"
             "  airshark --band 5 --dwell 0.5\n"
             "  airshark --band 5 -s HomeNet -k 'passphrase'\n"
+            "  airshark --band single -c 5 --channel-band 6\n"
         ),
     )
 
@@ -87,7 +86,10 @@ def main() -> None:
         type=int,
         default=6,
         metavar="N",
-        help="Channel when --band single (default: 6)",
+        help=(
+            "Channel when --band single (default: 6).\n"
+            "Use --channel-band if the number exists in multiple bands."
+        ),
     )
     capture.add_argument(
         "--band",
@@ -97,6 +99,15 @@ def main() -> None:
         help=(
             "Band to sweep: single | 2.4 | 5 | 6\n"
             "Multiple bands in one sweep are not supported by macOS."
+        ),
+    )
+    capture.add_argument(
+        "--channel-band",
+        choices=supported_bands,
+        metavar="BAND",
+        help=(
+            "Band for -c when --band single. Needed only when the channel\n"
+            "number exists in multiple bands (6 GHz reuses 1, 5, 9, 13, 149, ...)."
         ),
     )
     capture.add_argument(
@@ -124,6 +135,14 @@ def main() -> None:
 
     args = parser.parse_args()
 
+    if args.channel_band and args.band != "single":
+        parser.error("--channel-band is only valid with --band single.")
+    if args.channel_band and args.channel not in hw.get(args.channel_band, []):
+        parser.error(
+            f"Channel {args.channel} is not available in the "
+            f"{args.channel_band} GHz band on this adapter."
+        )
+
     ssid = args.ssid or ssid_env
     password = args.key or password_env
     band = None if args.band == "single" else args.band
@@ -132,6 +151,7 @@ def main() -> None:
         band=band,
         single_channel=args.channel,
         interval=args.dwell,
+        single_band=args.channel_band,
     )
     hopper.start()
     hopper.ready.wait(timeout=3.0)
