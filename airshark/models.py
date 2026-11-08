@@ -221,6 +221,7 @@ class SessionState:
     clients: dict[str, dict[str, Any]] = field(default_factory=dict)
     total_packets: int = 0
     decrypted_packets: int = 0
+    last_channel: int | None = None
     _lock: threading.Lock = field(init=False, repr=False)
     _log_queue: queue.SimpleQueue = field(default_factory=queue.SimpleQueue, init=False, repr=False)
 
@@ -239,6 +240,9 @@ class SessionState:
     def process_packet(self, pkt: Packet) -> None:
         with self._lock:
             self.total_packets += 1
+            # Radiotap channel: where the radio actually was for this frame.
+            if pkt.wlan_channel is not None:
+                self.last_channel = pkt.wlan_channel
 
             if pkt.ip_src:
                 self.decrypted_packets += 1
@@ -309,6 +313,10 @@ class SessionState:
                 k: dict(v, eapol_msgs=set(v["eapol_msgs"]))
                 for k, v in self.clients.items()
             }
+
+    def get_last_channel(self) -> int | None:
+        with self._lock:
+            return self.last_channel
 
     # --- private helpers ---------------------------------------------------
 

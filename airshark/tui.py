@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
@@ -23,6 +24,7 @@ class StatusBar(Static):
         ap_count: int,
         client_count: int,
         target_4whs_captured: bool = False,
+        last_channel: int | None = None,
     ) -> None:
         dec = ""
         if ssid:
@@ -31,9 +33,28 @@ class StatusBar(Static):
             else:
                 dec = f"  │  Decryption: [yellow]Waiting (EAPOL)[/]"
         mode_str = "[red]PAUSED[/]" if hopper.is_paused else f"[yellow]{hopper.mode}[/]"
+
+        # Requested channel vs. the radiotap channel of the last frame. A
+        # failed cross-band hop still returns success, so only this shows it.
+        listening = hopper.current_channel
+        band = hopper.channel_band
+        band_str = f" [dim]({band} GHz)[/]" if band else ""
+        ch_color = "cyan" if hopper.channel_locked else "bold red"
+        lock_str = "" if hopper.channel_locked else " [bold red]LOCK FAILED[/]"
+        if last_channel is None:
+            frame_str = "[dim]?[/]"
+        elif str(last_channel) != listening:
+            # Red when holding a channel; yellow while hopping (a frame from
+            # just before the hop is normal).
+            color = "red" if (hopper.is_paused or hopper.band is None) else "yellow"
+            frame_str = f"[bold {color}]{last_channel}[/]"
+        else:
+            frame_str = f"[cyan]{last_channel}[/]"
+
         self.update(
             f"[bold green]▸ AirShark[/]  "
-            f"CH [cyan]{hopper.current_channel}[/]  │  "
+            f"CH [{ch_color}]{listening}[/]{band_str}{lock_str}  │  "
+            f"Last frame [white]{frame_str}[/]  │  "
             f"Mode {mode_str}  │  "
             f"Dwell [yellow]{hopper.interval:.2f}s[/]  │  "
             f"Pkts [white]{total_pkts}[/]{dec}  │  "
@@ -141,6 +162,7 @@ class AirSharkApp(App):
             ssid=self.ssid,
             password=self.password,
             app_notify=self.notify,
+            on_monitor_ready=self.hopper.relock,
         )
         self.session.start()
         self.set_interval(0.5, self._refresh_tables)
@@ -177,6 +199,7 @@ class AirSharkApp(App):
             len(aps),
             len(clients),
             target_4whs_captured,
+            self.state.get_last_channel(),
         )
 
     def _rssi_markup(self, rssi: int | None) -> str:
@@ -192,13 +215,15 @@ class AirSharkApp(App):
         from textual.widgets.data_table import DuplicateKey
         table = self.query_one("#ap-table", DataTable)
         for bssid, data in aps.items():
+            # SSIDs and MACs come off the air: render them as plain Text, never
+            # as markup (an SSID containing "[/]" would crash the table).
             ssid = data["SSID"] or ""
             if self.ssid and ssid == self.ssid:
-                ssid_display = f"[bold green]{ssid}[/] [dim][dec][/dim]"
+                ssid_display = Text.assemble((ssid, "bold green"), " ", ("[dec]", "dim"))
             elif ssid:
-                ssid_display = ssid
+                ssid_display = Text(ssid)
             else:
-                ssid_display = "[dim]<Hidden>[/dim]"
+                ssid_display = Text("<Hidden>", style="dim")
                 
             ch_display = str(data["Channel"]) if data["Channel"] is not None else "?"
             rssi_display = self._rssi_markup(data["RSSI"])
@@ -206,7 +231,7 @@ class AirSharkApp(App):
 
             try:
                 table.add_row(
-                    bssid, ssid_display, ch_display, rssi_display, pkts_display,
+                    Text(bssid), ssid_display, ch_display, rssi_display, pkts_display,
                     key=bssid,
                 )
             except DuplicateKey:
@@ -223,7 +248,7 @@ class AirSharkApp(App):
         for mac, data in clients.items():
             ap_bssid = data["AP BSSID"]
             ap_ssid = aps.get(ap_bssid, {}).get("SSID")
-            ap_label = f"[green]{ap_ssid}[/]" if ap_ssid else (ap_bssid or "?")
+            ap_label = Text(ap_ssid, style="green") if ap_ssid else Text(ap_bssid or "?")
 
             eapol = data.get("eapol_msgs", set())
             if not eapol:
@@ -238,7 +263,7 @@ class AirSharkApp(App):
 
             try:
                 table.add_row(
-                    mac, ap_label, ch_display, hs, pkts_display,
+                    Text(mac), ap_label, ch_display, hs, pkts_display,
                     key=mac,
                 )
             except DuplicateKey:

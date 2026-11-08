@@ -5,6 +5,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 
 try:
@@ -18,9 +19,11 @@ from .models import Packet
 class CaptureSession:
     """Spawns tshark with -w (pcap) and -T ek (JSON stdout) simultaneously.
 
-    Two daemon threads run in the background:
+    Three daemon threads run in the background:
       - ``_read_stderr``: surfaces tshark errors to stderr.
       - ``_parse_loop``:  parses EK JSON lines and invokes ``callback`` per packet.
+      - ``_signal_monitor_ready``: calls ``on_monitor_ready`` once monitor
+        mode is live.
     """
 
     def __init__(
@@ -32,6 +35,7 @@ class CaptureSession:
         ssid: str | None = None,
         password: str | None = None,
         app_notify: Callable[[str], None] | None = None,
+        on_monitor_ready: Callable[[], None] | None = None,
     ):
         self.interface = interface
         self.monitor_mode = monitor_mode
@@ -40,6 +44,9 @@ class CaptureSession:
         self.ssid = ssid
         self.password = password
         self.app_notify = app_notify
+        self.on_monitor_ready = on_monitor_ready
+        self.monitor_ready = threading.Event()
+        self._monitor_ready_lock = threading.Lock()
         self.process: subprocess.Popen | None = None
         self._pipeline: list[subprocess.Popen] = []
         self.stop_requested = False
@@ -115,6 +122,7 @@ class CaptureSession:
 
         threading.Thread(target=self._read_stderr, daemon=True).start()
         threading.Thread(target=self._parse_loop, daemon=True).start()
+        threading.Thread(target=self._signal_monitor_ready, daemon=True).start()
 
     def stop(self) -> None:
         self.stop_requested = True
@@ -171,8 +179,42 @@ class CaptureSession:
         error_keywords = ("error", "denied", "failed", "unable")
         for line in self.process.stderr:
             stripped = line.strip()
-            if stripped and any(w in stripped.lower() for w in error_keywords):
+            if not stripped:
+                continue
+            lower = stripped.lower()
+            if "capturing on" in lower:
+                self._notify_monitor_ready()
+            if any(w in lower for w in error_keywords):
                 print(f"[tshark] {stripped}", file=sys.stderr)
+
+    def _signal_monitor_ready(self) -> None:
+        """Notify once on tshark's "Capturing on" line, or after 1.5 s.
+
+        The fallback covers the pipe path, where dumpcap's stderr isn't read.
+        """
+        deadline = time.monotonic() + 1.5
+        while (
+            not self.monitor_ready.is_set()
+            and not self.stop_requested
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.05)
+        if not self.stop_requested:
+            self._notify_monitor_ready()
+
+    def _notify_monitor_ready(self) -> None:
+        with self._monitor_ready_lock:
+            if self.monitor_ready.is_set():
+                return
+            self.monitor_ready.set()
+        if self.on_monitor_ready:
+            try:
+                self.on_monitor_ready()
+            except Exception as e:  # noqa: BLE001 — callback is app-owned
+                print(
+                    f"[Warning] monitor-ready callback failed: {e}",
+                    file=sys.stderr,
+                )
 
     def _parse_loop(self) -> None:
         if not self.process or not self.process.stdout:
