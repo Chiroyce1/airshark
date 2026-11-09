@@ -11,7 +11,7 @@ Terminal Wi-Fi monitor for macOS. Puts the interface into monitor mode, hops cha
 <br>
 
 > [!NOTE]
-> Currently in early development. Only been tested on Apple Silicon (M1) with Wi-Fi 5.
+> Currently in early development. Only been tested on an M1 MacBook Air (Wi-Fi 6, 2.4/5 GHz) running macOS 26.6. 6 GHz support is untested.
 
 - **Capture:** `dumpcap` the interface is in monitor mode and captures raw frames, which are piped into `tshark` (`-T ek`) to generate JSON, that is then fed into a background thread for the TUI to read off of.
 - **Channel hopping:** Implemented using CoreWLAN via PyObjC. The interface is disassociated once at startup to allow raw packet capture.
@@ -55,11 +55,15 @@ CLI flags (`-s`/`-k`) can override `.env`.
 # Monitor channel 6
 airshark -i en0 -c 6
 
+# Lock 6 GHz channel 5 (disambiguates it from 2.4 GHz channel 5)
+airshark -i en0 -c 5 --channel-band 6
+
 # Hop 2.4 GHz, 0.5 s per channel
 airshark -i en0 --band 2.4 --dwell 0.5
 
 # 5 GHz hop + live decryption
 airshark -i en0 --band 5 -s HomeNet -k s3cr3t
+
 ```
 
 Keybindings while running:
@@ -70,6 +74,10 @@ Keybindings while running:
 | `,` / `.` | Previous / Next channel (when hopping) |
 | `=` / `-` | Increase / decrease channel dwell time |
 | `q`       | Quit                                   |
+
+### Status bar
+
+`CH 36 (5 GHz)` is the channel AirShark asked for. `Last frame 36` is the channel the last captured frame actually arrived on, read from its radiotap header. If they differ while holding a channel, `Last frame` turns red: the radio isn't where AirShark asked it to be. `LOCK FAILED` means CoreWLAN rejected the request outright. A request CoreWLAN accepts but doesn't carry out only shows up as a red `Last frame`.
 
 ### Troubleshooting
 
@@ -89,8 +97,20 @@ For reliable EAPOL capture (and subsequent WPA decryption), it is recommended to
 
 ### Multi-Band Hopping (2.4 + 5 GHz + 6 GHz)
 
-The macOS `CoreWLAN` framework imposes hardware limitations that prevent the Wi-Fi radio from transparently hopping across different frequency bands. If attempted, the initial cross-band hop may succeed, but subsequent hops are silently ignored by the macOS Wi-Fi driver. Therefore, AirShark restricts channel hopping to a single band at a time (e.g., 2.4 GHz, 5 GHz, or 6 GHz).
-Refer to this [post](https://developer.apple.com/forums/thread/818603?answerId=881663022#881663022) on the Apple developer forums for additional technical context.
+Once the interface is in monitor mode, a cross-band channel change (2.4 GHz to 5 GHz or back) returns success and `wlanChannel()` reports the new channel, but the radio stays where it was. On an M1 MacBook Air (macOS 26.6), 23 of 23 cross-band hops did nothing, while every hop within a band worked. Adrian Granados [reported the same on M1 Macs in 2021](https://www.intuitibits.com/2021/02/05/whats-going-on-apple-part-2/). On the first Wi-Fi 7 Macs a March 2026 report said only the first hop worked at all ([Apple Developer Forums thread 818603](https://developer.apple.com/forums/thread/818603)); the reporter later wrote that a 26.3 beta let them change channels again.
+
+So AirShark hops within one band at a time (`--band 2.4`, `5` or `6`), and sets that band before monitor mode starts. A band change made before monitor mode starts did take effect in testing.
+
+### 6 GHz Channel Number Collisions
+
+6 GHz channels are numbered 1, 5, 9, 13, …, so **1, 5, 9, 13, 149, 153, 157, 161, and 165** exist in more than one band. AirShark prefers the band the radio is currently using, but you can be explicit:
+
+```bash
+# 6 GHz channel 5, not 2.4 GHz channel 5
+airshark --band single -c 5 --channel-band 6
+```
+
+`--channel-band` is only valid with `--band single`.
 
 ## Named pipe support
 
@@ -116,10 +136,10 @@ You can stream packets from AirShark to other tools like Wireshark using Unix na
 ```
 capture:
   -i IFACE, --interface   Wireless interface (default: en0)
-  -I, --monitor           Enable monitor mode (default: on)
   -o FILE, --output       Output PCAP file or named pipe (default: airshark_capture.pcap)
   -c N, --channel         Channel for single mode (default: 6)
   --band BAND             Band to sweep: single | 2.4 | 5 | 6
+  --channel-band BAND     Band for -c when --band single (disambiguates 5, 149, ...)
   --dwell SECS            Seconds per channel when hopping (default: 0.75)
 
 decryption:
