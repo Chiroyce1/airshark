@@ -13,7 +13,7 @@ Terminal Wi-Fi monitor for macOS. Puts the interface into monitor mode, hops cha
 > [!NOTE]
 > Currently in early development. Only been tested on an M1 MacBook Air (Wi-Fi 6, 2.4/5 GHz) running macOS 26.6. 6 GHz support is untested.
 
-- **Capture:** `dumpcap` the interface is in monitor mode and captures raw frames, which are piped into `tshark` (`-T ek`) to generate JSON, that is then fed into a background thread for the TUI to read off of.
+- **Capture:** `tshark -I` puts the interface into monitor mode, writes the pcap, and prints each frame as JSON (`-T ek`) for a background thread that feeds the TUI. With a named pipe as output, `dumpcap -I` captures instead and `tshark` reads from it.
 - **Channel hopping:** Implemented using CoreWLAN via PyObjC. The interface is disassociated once at startup to allow raw packet capture.
 - **UI:** [Textual](https://github.com/Textualize/textual).
 
@@ -43,11 +43,11 @@ pip install -e .
 Credentials for decryption can come from the CLI or a .env file:
 
 ```env
-SSID="YourNetworkName"
-PASSWORD="YourPassphrase"
+WIFI_SSID="YourNetworkName"
+WIFI_PASSWORD="YourPassphrase"
 ```
 
-CLI flags (`-s`/`-k`) can override `.env`.
+`SSID` and `PASSWORD` also work. CLI flags (`-s`/`-k`) override `.env`.
 
 ## Usage
 
@@ -70,14 +70,14 @@ Keybindings while running:
 
 | Key       | Action                                 |
 | --------- | -------------------------------------- |
-| `h`       | Toggle channel hopping off             |
-| `,` / `.` | Previous / Next channel (when hopping) |
-| `=` / `-` | Increase / decrease channel dwell time |
+| `h`       | Pause / resume channel hopping         |
+| `,` / `.` | Previous / next channel in the band    |
+| `=` / `-` | Dwell time up / down by 0.25 s         |
 | `q`       | Quit                                   |
 
 ### Status bar
 
-`CH 36 (5 GHz)` is the channel AirShark asked for. `Last frame 36` is the channel the last captured frame actually arrived on, read from its radiotap header. If they differ while holding a channel, `Last frame` turns red: the radio isn't where AirShark asked it to be. `LOCK FAILED` means CoreWLAN rejected the request outright. A request CoreWLAN accepts but doesn't carry out only shows up as a red `Last frame`.
+The status bar starts with the version (`AirShark v0.2.0`), so you can confirm which build is running; `airshark --version` prints it too. `CH 36 (5 GHz)` is the channel AirShark asked for. `Last frame 36` is the channel the last captured frame actually arrived on, read from its radiotap header. If they differ while holding a channel, `Last frame` turns red: the radio isn't where AirShark asked it to be. `LOCK FAILED` means CoreWLAN rejected the request outright. A request CoreWLAN accepts but doesn't carry out only shows up as a red `Last frame`.
 
 ### Troubleshooting
 
