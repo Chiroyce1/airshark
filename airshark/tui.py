@@ -52,7 +52,7 @@ class StatusBar(Static):
             frame_str = f"[cyan]{last_channel}[/]"
 
         self.update(
-            f"[bold green]▸ AirShark[/]  "
+            f"[bold green]▸ AirShark[/] [dim]v{airshark.__version__}[/]  "
             f"CH [{ch_color}]{listening}[/]{band_str}{lock_str}  │  "
             f"Last frame [white]{frame_str}[/]  │  "
             f"Mode {mode_str}  │  "

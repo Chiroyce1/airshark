@@ -3,6 +3,7 @@
 ## 0.2.0
 
 ### Added
+- `-V, --version`, and the version next to the name in the status bar, so you can tell which build is running.
 - Status bar shows `Last frame N`, the radiotap channel of the last captured frame, next to the requested channel. It turns red when they differ while holding a channel.
 - `LOCK FAILED` in the status bar when CoreWLAN rejects a channel change.
 - `--channel-band` to pick the band for `-c` when a channel number exists in more than one band (6 GHz reuses 1, 5, 9, 13, 149, …).

@@ -15,6 +15,8 @@ import os
 
 from dotenv import load_dotenv
 
+from . import __version__
+
 from .channel import (
     BAND_2G,
     BAND_5G,
@@ -62,6 +64,9 @@ def main() -> None:
             "  airshark --band 5 -s HomeNet -k 'passphrase'\n"
             "  airshark --band single -c 5 --channel-band 6\n"
         ),
+    )
+    parser.add_argument(
+        "-V", "--version", action="version", version=f"%(prog)s {__version__}"
     )
 
     capture = parser.add_argument_group("capture")

@@ -134,6 +134,8 @@ You can stream packets from AirShark to other tools like Wireshark using Unix na
 ## CLI Reference
 
 ```
+  -V, --version           Print the version and exit
+
 capture:
   -i IFACE, --interface   Wireless interface (default: en0)
   -o FILE, --output       Output PCAP file or named pipe (default: airshark_capture.pcap)
