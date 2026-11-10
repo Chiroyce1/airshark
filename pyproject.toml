@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "airshark"
-version = "0.1.1"
+version = "0.2.0"
 description = "Terminal Wi-Fi monitor for macOS. Puts the interface into monitor mode, hops channels, with support for WPA/WPA2 decryption."
 readme = "README.md"
 requires-python = ">=3.10"

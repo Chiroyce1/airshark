@@ -8,3 +8,11 @@ lock_channel
 *.egg-info
 dist/
 .DS_Store
+.pytest_cache/
+.ruff_cache/
+
+# Local notes, drafts and test scripts (not public)
+blog/
+docs/
+run_bettercap_test.sh
+run_combo_test.py
